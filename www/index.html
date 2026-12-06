@@ -90,7 +90,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 <div class="wrap">
   <header>
     <h1>JR6 <span>Gosloto</span></h1>
-    <p class="sub">5/36 &bull; today's count &bull; 00:00 to now</p>
+    <p class="sub">5/36 &bull; hot balls from Gosloto &bull; counted since start time</p>
   </header>
 
   <button class="btn" id="go">&#9889; CALCULATE</button>
@@ -126,8 +126,14 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 
   <details class="card">
     <summary>Settings / paste results</summary>
+    <p class="muted">Count draws from this time of day</p>
+    <input id="start" type="time" value="04:00">
+    <p class="muted">Hot balls (leave empty to read them from the Gosloto website)</p>
+    <input id="manual" placeholder="e.g. 4,2,1">
     <p class="muted">Results page address</p>
     <input id="url" value="https://www.lotteryextreme.com/russia/gosloto_5x36-results">
+    <p class="muted">Gosloto Hot &amp; Cold page address</p>
+    <input id="hoturl" value="https://goslotto.co.za/hot-cold/gosloto-5-36/">
     <p class="muted">If loading fails, open the results page, copy all the text and paste it here:</p>
     <textarea id="paste" placeholder="Paste results page text..."></textarea>
     <button class="btn small" id="usepaste">Use pasted results</button>
@@ -189,36 +195,60 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     return out;
   }
 
-  // "Today" = the calendar day of the newest draw (so no timezone guessing).
-  function analyze(draws) {
+  function toMin(t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
+
+  // Hot balls as listed on the Gosloto Hot & Cold page (first 3 under "Hot Balls").
+  function parseHotBalls(raw) {
+    var text = htmlToText(raw);
+    var s = text.search(/Hot Balls/i);
+    if (s < 0) return [];
+    var rest = text.slice(s + 9);
+    var e = rest.search(/Cold Balls/i);
+    if (e >= 0) rest = rest.slice(0, e);
+    var nums = rest.split('\n').map(function (x) { return x.trim(); })
+      .filter(function (x) { return /^\d{1,2}$/.test(x); }).map(Number)
+      .filter(function (x) { return x >= 1 && x <= POOL; });
+    // 3 numbers = just the balls. 6 numbers = ball + count badge for each.
+    if (nums.length >= 6) nums = [nums[0], nums[2], nums[4]];
+    return nums.slice(0, 3);
+  }
+
+  // Newest draw's calendar day, counting only draws at/after startTime ("04:00").
+  function analyze(draws, startTime, hotBalls) {
     if (!draws.length) return null;
+    var start = startTime || '00:00';
     var day = draws[0].date;
-    var today = draws.filter(function (d) { return d.date === day; });
+    var dayDraws = draws.filter(function (d) { return d.date === day; });
+    var today = dayDraws.filter(function (d) { return d.time >= start; });
     var n = today.length;
     var counts = [];
     for (var b = 0; b <= POOL; b++) counts[b] = 0;
-    today.forEach(function (d) { d.balls.forEach(function (b) { counts[b]++; }); });
+    today.forEach(function (d) { d.balls.forEach(function (x) { counts[x]++; }); });
     var rows = [];
     for (var ball = 1; ball <= POOL; ball++) {
       var k = counts[ball];
       rows.push({
         ball: ball, k: k, n: n,
-        exact: pmf(n, k, P) * 100,
-        atLeast: atLeast(n, k, P) * 100
+        exact: n ? pmf(n, k, P) * 100 : 0,
+        atLeast: n ? atLeast(n, k, P) * 100 : 0
       });
     }
-    var ranked = rows.slice().sort(function (a, b) { return b.k - a.k || a.ball - b.ball; });
-    var earliest = today[today.length - 1].time;
+    var hot, fromSite = !!(hotBalls && hotBalls.length);
+    if (fromSite) {
+      hot = hotBalls.map(function (x) { return rows[x - 1]; });
+    } else {
+      hot = rows.slice().sort(function (a, b) { return b.k - a.k || a.ball - b.ball; }).slice(0, 3);
+    }
+    var earliestAll = dayDraws.length ? dayDraws[dayDraws.length - 1].time : start;
     return {
-      day: day, n: n, today: today, rows: rows,
-      hot: ranked.slice(0, 3),
+      day: day, n: n, start: start, today: today, rows: rows, hot: hot, fromSite: fromSite,
       expected: n * P,
-      partial: earliest > '00:20',
-      earliest: earliest
+      partial: toMin(earliestAll) - toMin(start) > 20,
+      earliest: earliestAll
     };
   }
 
-  var api = { POOL: POOL, PICK: PICK, P: P, pmf: pmf, atLeast: atLeast, parseDraws: parseDraws, analyze: analyze };
+  var api = { POOL: POOL, PICK: PICK, P: P, pmf: pmf, atLeast: atLeast, parseDraws: parseDraws, parseHotBalls: parseHotBalls, analyze: analyze };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.JR6 = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -227,28 +257,42 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 <script>
 (function(){
   var $=function(id){return document.getElementById(id)};
-  var DEFAULT_URL=$('url').value;
-  try{ var u=localStorage.getItem('jr6url'); if(u) $('url').value=u; }catch(e){}
+  var SAVE=['url','hoturl','start','manual'];
+  SAVE.forEach(function(id){ try{ var v=localStorage.getItem('jr6_'+id); if(v!==null) $(id).value=v; }catch(e){} });
 
   function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
   function pct(x){ return x<0.01?'<0.01%':x.toFixed(x<1?3:2)+'%'; }
   function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
-
-  async function load(){
-    var url=$('url').value.trim()||DEFAULT_URL;
-    try{ localStorage.setItem('jr6url',url); }catch(e){}
-    var r=await fetch(url,{headers:{'Accept':'text/html'}});
-    if(!r.ok) throw new Error('Website answered '+r.status);
-    return r.text();
+  function save(){ SAVE.forEach(function(id){ try{ localStorage.setItem('jr6_'+id,$(id).value); }catch(e){} }); }
+  function get(url){
+    return fetch(url,{headers:{'Accept':'text/html'}}).then(function(r){
+      if(!r.ok) throw new Error('Website answered '+r.status);
+      return r.text();
+    });
+  }
+  function manualBalls(){
+    var m=($('manual').value||'').match(/\d{1,2}/g)||[];
+    return m.map(Number).filter(function(x){return x>=1&&x<=36}).slice(0,3);
   }
 
-  async function run(getText){
+  // returns {res: results page text, hot: [balls] or []}
+  async function loadAll(){
+    var res=await get($('url').value.trim());
+    var hot=manualBalls();
+    if(!hot.length){
+      try{ hot=JR6.parseHotBalls(await get($('hoturl').value.trim())); }catch(e){ hot=[]; }
+    }
+    return {res:res,hot:hot};
+  }
+
+  async function run(getData){
+    save();
     $('go').disabled=true; $('results').style.display='none'; $('msg').innerHTML='';
     $('loader').style.display='block';
-    var steps=['Reading today\'s draws...','Counting every ball...','Setting p = 5/36...','Running binomial formula...','Ranking hot numbers...'];
-    var prog=$('prog'), text=null, err=null;
+    var steps=['Reading hot balls...','Reading today\'s draws...','Counting every ball...','Running binomial formula...','Ranking results...'];
+    var prog=$('prog'), data=null, err=null;
     try{
-      var job=getText().then(function(t){text=t}).catch(function(e){err=e});
+      var job=getData().then(function(d){data=d}).catch(function(e){err=e});
       for(var i=0;i<steps.length;i++){
         $('step').textContent=steps[i]; prog.style.width=((i+1)/steps.length*100)+'%';
         await sleep(550);
@@ -256,12 +300,13 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
       await job;
       $('loader').style.display='none'; $('go').disabled=false;
       if(err){ fail('Could not load results ('+esc(err.message||err)+'). Open Settings below and paste the results text instead.'); return; }
-      var draws=JR6.parseDraws(text);
-      var a=JR6.analyze(draws);
-      if(!a){
-        fail('No 5/36 draws found. Page text length: '+String(text).length+'. Start of page: '+esc(String(text).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,200))+'<br>Check the address in Settings, or paste the results text.');
+      var draws=JR6.parseDraws(data.res);
+      if(!draws.length){
+        fail('No 5/36 draws found. Page text length: '+String(data.res).length+'. Start of page: '+esc(String(data.res).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,200))+'<br>Check the address in Settings, or paste the results text.');
         return;
       }
+      var a=JR6.analyze(draws,$('start').value||'04:00',data.hot);
+      if(!a.n){ fail('No draws found from '+esc(a.start)+' on '+a.day+' yet. Try an earlier start time in Settings.'); return; }
       show(a);
     }catch(e){
       $('loader').style.display='none'; $('go').disabled=false;
@@ -286,14 +331,16 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     });
     $('hot').innerHTML=h;
     var top=a.hot[0];
-    $('formula').innerHTML='Day '+a.day+' &bull; n = '+a.n+' draws &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
+    $('formula').innerHTML=(a.fromSite?'Hot balls taken from the Gosloto website.':'Could not read the Gosloto hot balls, so these are the 3 most drawn since '+a.start+'.')+
+      '<br>Day '+a.day+' &bull; trials n = '+a.n+' draws since '+a.start+' &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
       'Ball '+top.ball+': C('+top.n+','+top.k+') &times; (5/36)<sup>'+top.k+'</sup> &times; (31/36)<sup>'+(top.n-top.k)+'</sup> &times; 100 = '+pct(top.exact);
     if(a.partial){
-      $('formula').innerHTML+='<div class="warn">The page only listed draws from '+a.earliest+' onward, so counts cover that part of today, not the full 00:00 start.</div>';
+      $('formula').innerHTML+='<div class="warn">The results page only listed draws from '+a.earliest+' onward, so counts cover that part of the day, not the full period from '+a.start+'.</div>';
     }
+    var hotSet={}; a.hot.forEach(function(r){hotSet[r.ball]=1});
     var maxk=Math.max.apply(null,a.rows.map(function(r){return r.k}))||1, g='';
     a.rows.forEach(function(r){
-      g+='<div class="cell"><div class="ball'+(r.k===maxk&&r.k>0?'':' cream')+'">'+r.ball+'</div><u>'+r.k+'x</u><em><i style="width:'+(r.k/maxk*100)+'%"></i></em></div>';
+      g+='<div class="cell"><div class="ball'+(hotSet[r.ball]?'':' cream')+'">'+r.ball+'</div><u>'+r.k+'x</u><em><i style="width:'+(r.k/maxk*100)+'%"></i></em></div>';
     });
     $('grid').innerHTML=g;
     var d='';
@@ -303,25 +350,22 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     });
     $('draws').innerHTML=d;
     $('results').style.display='block';
-    // restart reveal animations
     document.querySelectorAll('.reveal').forEach(function(e){e.style.animation='none';void e.offsetWidth;e.style.animation='';});
     document.querySelectorAll('.cu').forEach(function(e){countUp(e,+e.dataset.to,900)});
     $('results').scrollIntoView({behavior:'smooth'});
   }
 
-  // 3D tilt on touch / mouse
   document.addEventListener('pointermove',function(e){
-    var c=e.target.closest&&e.target.closest('.card,.hotc'); if(!c) return;
+    var c=e.target.closest&&e.target.closest('.hotc'); if(!c) return;
     var b=c.getBoundingClientRect(), x=(e.clientX-b.left)/b.width-.5, y=(e.clientY-b.top)/b.height-.5;
-    c.style.transform='perspective(700px) rotateY('+(x*8)+'deg) rotateX('+(-y*8)+'deg)';
+    c.style.transform='perspective(700px) rotateY('+(x*14)+'deg) rotateX('+(-y*14)+'deg)';
   });
-  document.addEventListener('pointerup',function(){document.querySelectorAll('.card,.hotc').forEach(function(c){c.style.transform=''})});
-  document.addEventListener('pointerleave',function(){document.querySelectorAll('.card,.hotc').forEach(function(c){c.style.transform=''})});
+  function untilt(){document.querySelectorAll('.hotc').forEach(function(c){c.style.transform=''})}
+  document.addEventListener('pointerup',untilt);
 
-  $('go').onclick=function(){ run(load); };
-  $('usepaste').onclick=function(){ var t=$('paste').value; run(function(){return Promise.resolve(t)}); };
+  $('go').onclick=function(){ run(loadAll); };
+  $('usepaste').onclick=function(){ var t=$('paste').value; run(function(){return Promise.resolve({res:t,hot:manualBalls()})}); };
 })();
 </script>
 </body>
 </html>
-
