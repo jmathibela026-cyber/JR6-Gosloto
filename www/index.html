@@ -245,6 +245,45 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   function p2(x) { return ('0' + x).slice(-2); }
 
+  function lastMatch(re, str) {
+    var m, last = null;
+    re.lastIndex = 0;
+    while ((m = re.exec(str))) { last = m; if (m[0].length === 0) re.lastIndex++; }
+    return last;
+  }
+
+  // Layout-agnostic fallback: find "#123456" ids, take the 6 numbers right after,
+  // and the nearest date and time right before.
+  function looseFound(text) {
+    var flat = text.replace(/\s+/g, ' '), out = [], m, idRe = /(?:#|\u2116)\s*(\d{5,7})(?!\d)/g;
+    while ((m = idRe.exec(flat))) {
+      var after = flat.slice(m.index + m[0].length, m.index + m[0].length + 140);
+      var toks = after.match(/#|\d+/g) || [], nums = [];
+      for (var i = 0; i < toks.length && nums.length < 6; i++) {
+        if (toks[i] === '#' || toks[i].length > 2) break;
+        nums.push(toks[i]);
+      }
+      if (nums.length < 5) continue;
+      var before = flat.slice(Math.max(0, m.index - 100), m.index);
+      var tm = lastMatch(/(\d{1,2}):(\d{2})(?:\s*([ap])\.?m\.?)?/gi, before);
+      if (!tm) continue;
+      var hh = +tm[1];
+      if (tm[3]) { hh = hh % 12; if (tm[3].toLowerCase() === 'p') hh += 12; }
+      var best = null, cand;
+      cand = lastMatch(/(\d{2})\.(\d{2})\.(\d{4})/g, before);
+      if (cand) best = { i: cand.index, y: cand[3], mo: cand[2], d: cand[1] };
+      cand = lastMatch(/(\d{4})-(\d{2})-(\d{2})/g, before);
+      if (cand && (!best || cand.index > best.i)) best = { i: cand.index, y: cand[1], mo: cand[2], d: cand[3] };
+      cand = lastMatch(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/g, before);
+      if (cand && MONTHS[cand[1].toLowerCase()] && (!best || cand.index > best.i)) best = { i: cand.index, y: cand[3], mo: p2(MONTHS[cand[1].toLowerCase()]), d: p2(cand[2]) };
+      cand = lastMatch(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})/g, before);
+      if (cand && MONTHS[cand[2].toLowerCase()] && (!best || cand.index > best.i)) best = { i: cand.index, y: cand[3], mo: p2(MONTHS[cand[2].toLowerCase()]), d: p2(cand[1]) };
+      if (!best) continue;
+      out.push({ y: best.y, mo: best.mo, d: best.d, h: String(hh), mi: tm[2], id: +m[1], nums: nums.join(' ') });
+    }
+    return out;
+  }
+
   // Two page layouts are understood:
   //  A) lotteryextreme.com:  "06.12.2026 Sunday 05:45 (171167)" + 6 numbers
   //  B) gosloto.app:         "Dec 06, 2026 | 11:30 | Result #171004" + 6 numbers (5 balls + 1 extra)
@@ -253,11 +292,13 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     var text = htmlToText(raw), found = [], m;
     var reA = /(\d{2})\.(\d{2})\.(\d{4})\D{0,40}?(\d{1,2}):(\d{2})\D{0,25}?\((\d+)\)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\d)/g;
     while ((m = reA.exec(text))) found.push({ y: m[3], mo: m[2], d: m[1], h: m[4], mi: m[5], id: +m[6], nums: m[7] });
-    var reB = /([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\D{0,12}?(\d{1,2}):(\d{2})\D{0,25}?#\s*(\d+)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\s*\d)/g;
+    var reB = /([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\D{0,12}?(\d{1,2}):(\d{2})(?:\s*([ap])\.?m\.?)?\D{0,25}?#\s*(\d+)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\s*\d)/g;
     while ((m = reB.exec(text))) {
       var mo = MONTHS[m[1].toLowerCase()];
-      if (mo) found.push({ y: m[3], mo: p2(mo), d: p2(m[2]), h: m[4], mi: m[5], id: +m[6], nums: m[7] });
+      var hh = +m[4]; if (m[6]) { hh = hh % 12; if (m[6].toLowerCase() === 'p') hh += 12; }
+      if (mo) found.push({ y: m[3], mo: p2(mo), d: p2(m[2]), h: String(hh), mi: m[5], id: +m[7], nums: m[8] });
     }
+    found = found.concat(looseFound(text));
     var seen = {}, out = [], maxId = 0;
     found.forEach(function (f) { if (f.id > maxId) maxId = f.id; });
     found.forEach(function (f) {
@@ -391,7 +432,9 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
       if(err){ fail('Could not load results ('+esc(err.message||err)+'). Open Settings below and paste the results text instead.'); return; }
       var draws=JR6.parseDraws(data.res);
       if(!draws.length){
-        fail('No 5/36 draws found. Page text length: '+String(data.res).length+'. Start of page: '+esc(String(data.res).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,200))+'<br>Check the address in Settings, or paste the results text.');
+        var clean=String(data.res).replace(/<(script|style)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+        var at=clean.search(/#\s*1\d{5}/); if(at<0) at=clean.search(/Result/i); if(at<0) at=0;
+        fail('No 5/36 draws found. Page length '+String(data.res).length+'. Text near the first draw:<br><small>'+esc(clean.slice(Math.max(0,at-120),at+320))+'</small><br>Send me a screenshot of this message.');
         return;
       }
       var a=JR6.analyze(draws,$('start').value||'04:00',data.hot,$('end').value||'23:59');
