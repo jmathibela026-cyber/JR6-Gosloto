@@ -1,0 +1,11 @@
+{
+  "appId": "com.jr6.gosloto",
+  "appName": "JR6 Gosloto",
+  "webDir": "www",
+  "backgroundColor": "#FFF8E8",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
