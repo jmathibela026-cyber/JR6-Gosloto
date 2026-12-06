@@ -81,6 +81,7 @@ h1 span{color:var(--ink)}
 .draw .ball{width:32px;height:32px;font-size:13px}
 .draw .ball.cream{width:26px;height:26px;font-size:11px;margin-left:auto}
 .list{max-height:340px;overflow:auto}
+select{width:100%;border:1px solid var(--cream3);border-radius:10px;padding:8px;font-size:13px;background:#fff;color:var(--ink);margin:4px 0 8px}
 textarea,input{width:100%;border:1px solid var(--cream3);border-radius:10px;padding:8px;font-size:13px;background:#fff;color:var(--ink)}
 textarea{height:90px}
 details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
@@ -122,7 +123,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 <div class="wrap" id="appwrap">
   <header>
     <h1>JR6 <span>Gosloto</span></h1>
-    <p class="sub">5/36 &bull; hot balls from Gosloto &bull; counted since start time</p>
+    <p class="sub">5/36 &bull; hot balls from Gosloto &bull; your chosen time window</p>
   </header>
 
   <button class="btn" id="go">&#9889; CALCULATE</button>
@@ -142,6 +143,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
       <h2>&#128293; Top 3 numbers today</h2>
       <div class="hot" id="hot"></div>
       <p class="muted" id="formula"></p>
+      <p class="muted" id="fresh"></p>
     </div>
     <div class="card reveal" style="animation-delay:.2s">
       <h2>All 36 numbers (times drawn today)</h2>
@@ -181,8 +183,22 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 
   <details class="card">
     <summary>Settings / paste results</summary>
-    <p class="muted">Count draws from this time of day</p>
-    <input id="start" type="time" value="04:00">
+    <p class="muted"><b>Auto-update &amp; email</b> (works while the app is open)</p>
+    <label class="muted">Auto-update after every draw
+      <select id="auto"><option value="off">Off</option><option value="on">On</option></select></label>
+    <input id="email" type="email" placeholder="Paste your email address here" autocomplete="email">
+    <label class="muted">When to email me
+      <select id="nmode">
+        <option value="hot">Only when a hot ball is in the newest draw</option>
+        <option value="draw">After every draw</option>
+        <option value="hour">At most once an hour</option>
+      </select></label>
+    <label class="muted">Hours the results site clock is ahead of your phone
+      <input id="offset" type="number" step="1" value="0"></label>
+    <button class="btn small" id="testmail">Send me a test email</button>
+    <div id="mailmsg" class="muted"></div>
+    <p class="muted">Count draws between these times of day (site time)</p>
+    <div class="row"><label>From<input id="start" type="time" value="04:00"></label><label>To<input id="end" type="time" value="23:59"></label></div>
     <p class="muted">Hot balls (leave empty to read them from the Gosloto website)</p>
     <input id="manual" placeholder="e.g. 4,2,1">
     <p class="muted">Results page address</p>
@@ -269,13 +285,21 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     return nums.slice(0, 3);
   }
 
-  // Newest draw's calendar day, counting only draws at/after startTime ("04:00").
-  function analyze(draws, startTime, hotBalls) {
+  function dayNum(s) { var p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 60000; }
+
+  // Counts draws between startTime and endTime (e.g. "04:00" to "10:30") on the newest
+  // draw day. If end is earlier than start (overnight), it also uses the previous day.
+  function analyze(draws, startTime, hotBalls, endTime) {
     if (!draws.length) return null;
-    var start = startTime || '00:00';
+    var start = startTime || '00:00', end = endTime || '23:59';
+    var wrap = toMin(end) < toMin(start);
     var day = draws[0].date;
-    var dayDraws = draws.filter(function (d) { return d.date === day; });
-    var today = dayDraws.filter(function (d) { return d.time >= start; });
+    var prev = null;
+    for (var i = 0; i < draws.length; i++) { if (draws[i].date < day) { prev = draws[i].date; break; } }
+    var today = draws.filter(function (d) {
+      if (!wrap) return d.date === day && d.time >= start && d.time <= end;
+      return (d.date === day && d.time <= end) || (prev && d.date === prev && d.time >= start);
+    });
     var n = today.length;
     var counts = [];
     for (var b = 0; b <= POOL; b++) counts[b] = 0;
@@ -295,12 +319,14 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     } else {
       hot = rows.slice().sort(function (a, b) { return b.k - a.k || a.ball - b.ball; }).slice(0, 3);
     }
-    var earliestAll = dayDraws.length ? dayDraws[dayDraws.length - 1].time : start;
+    var oldest = draws[draws.length - 1];
+    var winStart = dayNum(wrap && prev ? prev : day) + toMin(start);
+    var oldestAt = dayNum(oldest.date) + toMin(oldest.time);
     return {
-      day: day, n: n, start: start, today: today, rows: rows, hot: hot, fromSite: fromSite,
+      day: day, n: n, start: start, end: end, today: today, rows: rows, hot: hot, fromSite: fromSite,
       expected: n * P,
-      partial: toMin(earliestAll) - toMin(start) > 20,
-      earliest: earliestAll
+      partial: oldestAt - winStart > 20,
+      earliest: oldest.time
     };
   }
 
@@ -313,7 +339,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
 <script>
 (function(){
   var $=function(id){return document.getElementById(id)};
-  var SAVE=['url','hoturl','start','manual'];
+  var SAVE=['url','hoturl','start','end','manual','email','nmode','auto','offset'];
   SAVE.forEach(function(id){ try{ var v=localStorage.getItem('jr6_'+id); if(v!==null) $(id).value=v; }catch(e){} });
 
   function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
@@ -321,7 +347,8 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
   function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
   function save(){ SAVE.forEach(function(id){ try{ localStorage.setItem('jr6_'+id,$(id).value); }catch(e){} }); }
   function get(url){
-    return fetch(url,{headers:{'Accept':'text/html'}}).then(function(r){
+    var u=url+(url.indexOf('?')<0?'?':'&')+'_='+Date.now();
+    return fetch(u,{cache:'no-store',headers:{'Accept':'text/html','Cache-Control':'no-cache'}}).then(function(r){
       if(!r.ok) throw new Error('Website answered '+r.status);
       return r.text();
     });
@@ -361,8 +388,8 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
         fail('No 5/36 draws found. Page text length: '+String(data.res).length+'. Start of page: '+esc(String(data.res).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,200))+'<br>Check the address in Settings, or paste the results text.');
         return;
       }
-      var a=JR6.analyze(draws,$('start').value||'04:00',data.hot);
-      if(!a.n){ fail('No draws found from '+esc(a.start)+' on '+a.day+' yet. Try an earlier start time in Settings.'); return; }
+      var a=JR6.analyze(draws,$('start').value||'04:00',data.hot,$('end').value||'23:59');
+      if(!a.n){ fail('No draws found between '+esc(a.start)+' and '+esc(a.end)+' on '+a.day+'. Change the times in Settings.'); return; }
       show(a);
     }catch(e){
       $('loader').style.display='none'; $('go').disabled=false;
@@ -377,7 +404,9 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     (function f(t){ var x=Math.min(1,(t-t0)/ms); el.textContent=Math.round(to*x); if(x<1) requestAnimationFrame(f); })(t0);
   }
 
-  function show(a){
+  var LASTA=null;
+  function show(a,quiet){
+    LASTA=a;
     var h='';
     a.hot.forEach(function(r){
       h+='<div class="hotc tilt"><div class="ball big">'+r.ball+'</div>'+
@@ -388,11 +417,11 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     $('hot').innerHTML=h;
     LAST=a.hot.map(function(r){return r.ball}); try{renderBank();}catch(e){}
     var top=a.hot[0];
-    $('formula').innerHTML=(a.fromSite?'Hot balls taken from the Gosloto website.':'Could not read the Gosloto hot balls, so these are the 3 most drawn since '+a.start+'.')+
-      '<br>Day '+a.day+' &bull; trials n = '+a.n+' draws since '+a.start+' &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
+    $('formula').innerHTML=(a.fromSite?'Hot balls taken from the Gosloto website.':'Could not read the Gosloto hot balls, so these are the 3 most drawn between '+a.start+' and '+a.end+'.')+
+      '<br>Day '+a.day+' &bull; trials n = '+a.n+' draws between '+a.start+' and '+a.end+' &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
       'Ball '+top.ball+': C('+top.n+','+top.k+') &times; (5/36)<sup>'+top.k+'</sup> &times; (31/36)<sup>'+(top.n-top.k)+'</sup> &times; 100 = '+pct(top.exact);
     if(a.partial){
-      $('formula').innerHTML+='<div class="warn">The results page only listed draws from '+a.earliest+' onward, so counts cover that part of the day, not the full period from '+a.start+'.</div>';
+      $('formula').innerHTML+='<div class="warn">The results page only listed draws from '+a.earliest+' onward, so counts cover that part of the day, not the full period from '+a.start+' to '+a.end+'.</div>';
     }
     var hotSet={}; a.hot.forEach(function(r){hotSet[r.ball]=1});
     var maxk=Math.max.apply(null,a.rows.map(function(r){return r.k}))||1, g='';
@@ -409,7 +438,8 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     $('results').style.display='block';
     document.querySelectorAll('.reveal').forEach(function(e){e.style.animation='none';void e.offsetWidth;e.style.animation='';});
     document.querySelectorAll('.cu').forEach(function(e){countUp(e,+e.dataset.to,900)});
-    $('results').scrollIntoView({behavior:'smooth'});
+    if(!quiet) $('results').scrollIntoView({behavior:'smooth'});
+    freshness(a);
   }
 
   document.addEventListener('pointermove',function(e){
@@ -489,6 +519,102 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
   });
   $('clearlog').onclick=function(){ if(BK.bets.length && window.confirm('Delete all logged bets?')){ BK.bets=[]; persist(); renderBank(); } };
   renderBank();
+
+
+  // ---------- keep up with draws + email ----------
+  function pad2(n){return ('0'+n).slice(-2)}
+  function hhmmss(d){return pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds())}
+  function newestOf(a){ return a&&a.today&&a.today.length?a.today[0]:null; }
+  function drawAgeMin(dr){
+    var p=dr.date.split('-'), t=dr.time.split(':');
+    var off=parseFloat($('offset').value)||0;
+    var when=new Date(+p[0],+p[1]-1,+p[2],+t[0],+t[1]).getTime()-off*3600000;
+    return Math.round((Date.now()-when)/60000);
+  }
+  function freshness(a){
+    var nd=newestOf(a); if(!nd){ $('fresh').textContent=''; return; }
+    var age=drawAgeMin(nd), h='Newest draw in the data: <b>'+nd.time+'</b> (#'+nd.id+') &bull; updated at '+hhmmss(new Date())+'.';
+    if(age>35) h+='<div class="warn">That draw is about '+Math.round(age/60*10)/10+' hours old, so the results website is behind or its clock differs from your phone. Adjust the clock setting in Settings, or try again after the next draw.</div>';
+    $('fresh').innerHTML=h;
+  }
+
+  var lastId=null, lastEmailedId=null, lastEmailAt=0, timer=null, retries=0, refreshing=false;
+  async function quietRefresh(){
+    if(refreshing) return {changed:false};
+    refreshing=true;
+    try{
+      var data=await loadAll();
+      var draws=JR6.parseDraws(data.res);
+      if(!draws.length) return {changed:false};
+      var a=JR6.analyze(draws,$('start').value||'04:00',data.hot,$('end').value||'23:59');
+      if(!a||!a.n) return {changed:false};
+      var nd=newestOf(a), changed=nd.id!==lastId;
+      lastId=nd.id; show(a,true);
+      if(changed) await maybeEmail(a);
+      return {changed:changed};
+    }catch(e){ $('fresh').innerHTML='<div class="warn err">Auto-update failed: '+esc(e&&e.message?e.message:e)+'</div>'; return {changed:false}; }
+    finally{ refreshing=false; }
+  }
+  function mailText(a){
+    var nd=newestOf(a);
+    var t='JR6 Gosloto 5/36\n\nNewest draw '+nd.time+' (#'+nd.id+'): '+nd.balls.join(', ')+'\n'+
+      'Draws counted between '+a.start+' and '+a.end+': '+a.n+'\n\nHot balls:\n';
+    a.hot.forEach(function(r){ t+='  Ball '+r.ball+': drawn '+r.k+' of '+r.n+', exact '+pct(r.exact)+', or more '+pct(r.atLeast)+'\n'; });
+    t+='\nEvery ball still has a 5/36 (13.89%) chance next draw. These figures show how unusual the past counts were, not what comes next.';
+    return t;
+  }
+  function sendMail(a,subject){
+    var em=($('email').value||'').trim();
+    if(!/^\S+@\S+\.\S+$/.test(em)) return Promise.reject(new Error('Enter a valid email address in Settings.'));
+    return fetch('https://formsubmit.co/ajax/'+encodeURIComponent(em),{
+      method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({_subject:subject,_captcha:'false',_template:'box',message:mailText(a)})
+    }).then(function(r){ if(!r.ok) throw new Error('Email service answered '+r.status); return r.json(); });
+  }
+  async function maybeEmail(a){
+    var em=($('email').value||'').trim(); if(!em||$('auto').value!=='on') return;
+    var nd=newestOf(a); if(nd.id===lastEmailedId) return;
+    var mode=$('nmode').value, send=false;
+    if(mode==='draw') send=true;
+    else if(mode==='hour') send=Date.now()-lastEmailAt>3600000;
+    else { var hs={}; a.hot.forEach(function(r){hs[r.ball]=1}); send=nd.balls.some(function(b){return hs[b]}); }
+    if(!send) return;
+    try{
+      await sendMail(a,'JR6 Gosloto: draw '+nd.time+' update');
+      lastEmailedId=nd.id; lastEmailAt=Date.now();
+      $('mailmsg').textContent='Last email sent at '+hhmmss(new Date())+'.';
+    }catch(e){ $('mailmsg').textContent='Email failed: '+(e&&e.message?e.message:e); }
+  }
+  // next refresh = next quarter hour plus 75 seconds (draws happen every 15 minutes)
+  function schedule(){
+    if(timer){ clearTimeout(timer); timer=null; }
+    if($('auto').value!=='on') return;
+    var now=new Date(), ms;
+    if(retries>0) ms=60000;
+    else{
+      var next=new Date(now); next.setSeconds(75,0); next.setMinutes(Math.floor(now.getMinutes()/15)*15);
+      if(next<=now) next.setMinutes(next.getMinutes()+15);
+      ms=next-now;
+    }
+    timer=setTimeout(async function(){
+      var r=await quietRefresh();
+      if(!r.changed && retries<5) retries++; else retries=0;
+      schedule();
+    },ms);
+  }
+  $('auto').addEventListener('change',function(){ save(); retries=0; schedule(); if($('auto').value==='on') quietRefresh(); });
+  ['email','nmode','offset'].forEach(function(id){ $(id).addEventListener('change',function(){ save(); if(LASTA) freshness(LASTA); }); });
+  $('testmail').onclick=function(){
+    save(); $('mailmsg').textContent='Sending...';
+    var a=LASTA;
+    if(!a){ $('mailmsg').textContent='Tap CALCULATE first, then send a test email.'; return; }
+    sendMail(a,'JR6 Gosloto test email').then(function(){
+      $('mailmsg').textContent='Sent. The first time, check your inbox (and spam) for a message from FormSubmit and tap Activate. After that, emails arrive normally.';
+    }).catch(function(e){ $('mailmsg').textContent='Email failed: '+(e&&e.message?e.message:e); });
+  };
+  window.__jr6refresh=quietRefresh;
+  schedule();
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden && $('auto').value==='on'){ quietRefresh(); schedule(); } });
 
   $('go').onclick=function(){ run(loadAll); };
   $('usepaste').onclick=function(){ var t=$('paste').value; run(function(){return Promise.resolve({res:t,hot:manualBalls()})}); };
