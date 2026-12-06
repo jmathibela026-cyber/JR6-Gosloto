@@ -84,10 +84,42 @@ h1 span{color:var(--ink)}
 textarea,input{width:100%;border:1px solid var(--cream3);border-radius:10px;padding:8px;font-size:13px;background:#fff;color:var(--ink)}
 textarea{height:90px}
 details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
+
+.row{display:flex;gap:8px;margin:6px 0}.row label{flex:1;font-size:12px;color:#4a5a99}
+.row input{margin-top:3px}
+.bet{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--cream3);font-size:13px}
+.bet .ball{width:30px;height:30px;font-size:12px}
+.bet span.s{flex:1;color:#4a5a99}
+.pill{border:0;border-radius:10px;padding:6px 10px;font-weight:800;font-size:12px;color:#fff;background:var(--blue)}
+.pill.l{background:#8a95bd}
+.win{color:#1b7f3b;font-weight:800}.lose{color:#b03a2e;font-weight:800}
+
+#lock{position:fixed;inset:0;z-index:99;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(circle at 50% 0,#fff 0,var(--cream) 50%,var(--cream2) 100%)}
+#lock h1{font-size:30px;margin:0 0 6px}
+#lock .t{font-weight:800;color:var(--blue);margin:14px 0 4px;font-size:18px;text-align:center}
+#lock .s{font-size:13px;color:#4a5a99;min-height:34px;text-align:center;max-width:300px}
+.dots{display:flex;gap:16px;margin:14px 0 6px}
+.dots i{width:18px;height:18px;border-radius:50%;background:var(--cream3);box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
+.dots i.on{background:radial-gradient(circle at 30% 28%,#9db3ff,var(--blue) 60%,var(--blue-d))}
+.pad{display:grid;grid-template-columns:repeat(3,74px);gap:14px;margin-top:14px}
+.pad button{height:62px;border:0;border-radius:18px;font-size:24px;font-weight:800;color:var(--blue);
+  background:linear-gradient(180deg,#fff,var(--cream2));box-shadow:0 5px 0 var(--cream3),0 9px 14px rgba(20,41,122,.2);transition:transform .07s,box-shadow .07s}
+.pad button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--cream3)}
+.pad button.x{font-size:15px;background:transparent;box-shadow:none;color:#4a5a99}
+@keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.dots.bad{animation:shake .4s}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div id="lock">
+  <h1>JR6 <span style="color:var(--ink)">Gosloto</span></h1>
+  <div class="t" id="lt"></div>
+  <div class="dots" id="ld"><i></i><i></i><i></i><i></i></div>
+  <div class="s" id="ls"></div>
+  <div class="pad" id="lp"></div>
+</div>
+<div class="wrap" id="appwrap">
   <header>
     <h1>JR6 <span>Gosloto</span></h1>
     <p class="sub">5/36 &bull; hot balls from Gosloto &bull; counted since start time</p>
@@ -124,6 +156,29 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     </div>
   </div>
 
+  <div class="card" id="bank">
+    <h2>&#128188; Bet slip &amp; bankroll</h2>
+    <div id="locked" class="warn err" style="display:none"></div>
+    <div id="slip">
+      <p class="muted" id="slipballs">Tap CALCULATE to get your 3 numbers.</p>
+      <div class="row">
+        <label>Stake per number (R)<input id="stake" type="number" min="0" step="1" inputmode="decimal"></label>
+        <label>Total return per R1 if it wins<input id="mult" type="number" min="0" step="0.1" inputmode="decimal" placeholder="e.g. 7.2"></label>
+      </div>
+      <div id="evnote" class="muted"></div>
+      <button class="btn small" id="placed">I placed these bets in Betway</button>
+      <p class="muted">The app never touches your Betway account. You place the bet yourself, then log it here.</p>
+    </div>
+    <div class="row">
+      <label>Starting bankroll (R)<input id="bankroll" type="number" min="0" step="10" inputmode="decimal"></label>
+      <label>Daily loss limit (R)<input id="limit" type="number" min="0" step="10" inputmode="decimal"></label>
+    </div>
+    <div id="bankmsg"></div>
+    <div id="stats" class="muted"></div>
+    <div id="log" class="list"></div>
+    <button class="btn small" id="clearlog">Clear history</button>
+  </div>
+
   <details class="card">
     <summary>Settings / paste results</summary>
     <p class="muted">Count draws from this time of day</p>
@@ -137,6 +192,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     <p class="muted">If loading fails, open the results page, copy all the text and paste it here:</p>
     <textarea id="paste" placeholder="Paste results page text..."></textarea>
     <button class="btn small" id="usepaste">Use pasted results</button>
+    <button class="btn small" id="chpin">Change my 4-digit code</button>
   </details>
 </div>
 
@@ -330,6 +386,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
         '<b>or more <strong>'+pct(r.atLeast)+'</strong></b></div>';
     });
     $('hot').innerHTML=h;
+    LAST=a.hot.map(function(r){return r.ball}); try{renderBank();}catch(e){}
     var top=a.hot[0];
     $('formula').innerHTML=(a.fromSite?'Hot balls taken from the Gosloto website.':'Could not read the Gosloto hot balls, so these are the 3 most drawn since '+a.start+'.')+
       '<br>Day '+a.day+' &bull; trials n = '+a.n+' draws since '+a.start+' &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
@@ -363,8 +420,151 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
   function untilt(){document.querySelectorAll('.hotc').forEach(function(c){c.style.transform=''})}
   document.addEventListener('pointerup',untilt);
 
+
+  // ---------- bet slip & bankroll ----------
+  var BK={bankroll:'',limit:'',stake:'',mult:'',bets:[]}, LAST=[];
+  try{ var sv=JSON.parse(localStorage.getItem('jr6_bank')||'null'); if(sv) BK=sv; }catch(e){}
+  function persist(){ try{ localStorage.setItem('jr6_bank',JSON.stringify(BK)); }catch(e){} }
+  function dayKey(t){ var d=new Date(t); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+  function r2(x){ return (Math.round(x*100)/100).toFixed(2); }
+  function num(id){ var v=parseFloat($(id).value); return isNaN(v)?0:v; }
+  function readInputs(){ BK.stake=$('stake').value; BK.mult=$('mult').value; BK.bankroll=$('bankroll').value; BK.limit=$('limit').value; persist(); }
+  function renderBank(){
+    $('stake').value=BK.stake; $('mult').value=BK.mult; $('bankroll').value=BK.bankroll; $('limit').value=BK.limit;
+    var today=dayKey(Date.now()), spent=0, back=0, allSpent=0, allBack=0;
+    BK.bets.forEach(function(b){
+      allSpent+=b.stake; if(b.status==='won') allBack+=b.ret;
+      if(dayKey(b.t)===today){ spent+=b.stake; if(b.status==='won') back+=b.ret; }
+    });
+    var lossToday=spent-back, balance=(parseFloat(BK.bankroll)||0)-(allSpent-allBack), limit=parseFloat(BK.limit)||0;
+    var bank0=parseFloat(BK.bankroll)||0;
+    $('stake').placeholder=bank0?('suggest R'+Math.max(1,Math.round(bank0*0.01))):'e.g. 5';
+    var lock='';
+    if(limit>0 && lossToday>=limit) lock='Daily loss limit reached (R'+r2(lossToday)+' lost today). Betting is locked until tomorrow. Stop for today.';
+    else if(bank0>0 && balance<=0) lock='Your bankroll is used up. Betting is locked.';
+    $('locked').style.display=lock?'block':'none'; $('locked').textContent=lock;
+    $('slip').style.display=lock?'none':'block';
+    $('slipballs').innerHTML=LAST.length?('Bet the same stake on each: '+LAST.map(function(b){return '<span class="ball" style="width:34px;height:34px;font-size:14px">'+b+'</span>'}).join(' ')):'Tap CALCULATE to get your 3 numbers.';
+    var m=parseFloat(BK.mult)||0, ev='';
+    if(m>0){
+      var e=(5/36)*m-1;
+      ev=e<0?('At R'+m+' return per R1, you lose about R'+r2(-e)+' on average for every R1 staked. Break-even return is R7.20.'):'This return is at or above break-even (R7.20 per R1).';
+    } else ev='Enter what Betway pays back in total per R1 (break-even is R7.20).';
+    $('evnote').textContent=ev;
+    $('stats').innerHTML='Balance: <b>R'+r2(balance)+'</b> &bull; Today: spent R'+r2(spent)+', returned R'+r2(back)+', net <b class="'+(lossToday>0?'lose':'win')+'">'+(lossToday>0?'-':'+')+'R'+r2(Math.abs(lossToday))+'</b>'+(limit>0?' of R'+r2(limit)+' limit':'');
+    var h='';
+    BK.bets.slice().reverse().slice(0,40).forEach(function(b){
+      var idx=BK.bets.indexOf(b), d=new Date(b.t), tm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+      h+='<div class="bet"><span class="ball">'+b.ball+'</span><span class="s">'+tm+' &bull; R'+r2(b.stake)+'</span>';
+      if(b.status==='pending') h+='<button class="pill" data-i="'+idx+'" data-a="won">Won</button><button class="pill l" data-i="'+idx+'" data-a="lost">Lost</button>';
+      else if(b.status==='won') h+='<span class="win">+R'+r2(b.ret-b.stake)+'</span>';
+      else h+='<span class="lose">-R'+r2(b.stake)+'</span>';
+      h+='</div>';
+    });
+    $('log').innerHTML=h||'<p class="muted">No bets logged yet.</p>';
+  }
+  ['stake','mult','bankroll','limit'].forEach(function(id){ $(id).addEventListener('input',function(){ readInputs(); var s=$('stake').value; renderBankKeep(id); }); });
+  function renderBankKeep(id){ var keep=$(id), pos=keep.selectionStart; var vals={}; ['stake','mult','bankroll','limit'].forEach(function(k){vals[k]=$(k).value}); renderBank(); }
+  $('placed').onclick=function(){
+    readInputs(); $('bankmsg').innerHTML='';
+    var st=parseFloat(BK.stake)||0;
+    if(!LAST.length){ $('bankmsg').innerHTML='<div class="warn err">Tap CALCULATE first.</div>'; return; }
+    if(st<=0){ $('bankmsg').innerHTML='<div class="warn err">Enter your stake per number first.</div>'; return; }
+    var limit=parseFloat(BK.limit)||0;
+    var now=Date.now(), tk=dayKey(now), lossToday=0;
+    BK.bets.forEach(function(b){ if(dayKey(b.t)===tk){ lossToday+=b.stake-(b.status==='won'?b.ret:0); } });
+    if(limit>0 && lossToday+st*LAST.length>limit){ $('bankmsg').innerHTML='<div class="warn">These bets could take you past your daily loss limit of R'+r2(limit)+'. Lower the stake or stop for today.</div>'; return; }
+    LAST.forEach(function(b){ BK.bets.push({t:now,ball:b,stake:st,status:'pending',ret:0}); });
+    persist(); renderBank();
+  };
+  $('log').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-i]'); if(!b) return;
+    var bet=BK.bets[+b.dataset.i]; if(!bet) return;
+    if(b.dataset.a==='won'){
+      var m=parseFloat(BK.mult)||0;
+      if(m<=0){ $('bankmsg').innerHTML='<div class="warn err">Enter the total return per R1 above first, then tap Won.</div>'; return; }
+      bet.status='won'; bet.ret=bet.stake*m;
+    } else { bet.status='lost'; bet.ret=0; }
+    $('bankmsg').innerHTML=''; persist(); renderBank();
+  });
+  $('clearlog').onclick=function(){ if(BK.bets.length && window.confirm('Delete all logged bets?')){ BK.bets=[]; persist(); renderBank(); } };
+  renderBank();
+
   $('go').onclick=function(){ run(loadAll); };
   $('usepaste').onclick=function(){ var t=$('paste').value; run(function(){return Promise.resolve({res:t,hot:manualBalls()})}); };
+})();
+</script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var KEY='jr6_pin', FAIL='jr6_fail', mode='unlock', buf='', first='', canCancel=false, busy=false;
+  function rd(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+  function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+  function hashPin(pin,salt){
+    var data=salt+':'+pin;
+    if(window.crypto&&crypto.subtle&&window.TextEncoder){
+      return crypto.subtle.digest('SHA-256',new TextEncoder().encode(data)).then(function(b){
+        return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2)}).join('');
+      });
+    }
+    var h=5381; for(var i=0;i<data.length;i++){h=((h<<5)+h+data.charCodeAt(i))|0;} return Promise.resolve('f'+h);
+  }
+  function build(){
+    var h='';
+    ['1','2','3','4','5','6','7','8','9','C','0','<'].forEach(function(k){
+      h+='<button data-k="'+k+'"'+(k==='C'||k==='<'?' class="x"':'')+'>'+(k==='<'?'&#9003;':(k==='C'?'Clear':k))+'</button>';
+    });
+    $('lp').innerHTML=h;
+  }
+  function dots(){ var d=$('ld').children; for(var i=0;i<4;i++) d[i].className=i<buf.length?'on':''; }
+  function show(){
+    $('lock').style.display='flex'; $('appwrap').style.display='none'; buf=''; dots();
+    if(mode==='setup'){ $('lt').textContent='Create your 4-digit code'; $('ls').textContent='You will enter it every time you open the app. Write it down: it cannot be recovered.'; }
+    else if(mode==='confirm'){ $('lt').textContent='Enter the code again'; $('ls').textContent='To make sure you typed it right.'; }
+    else { $('lt').textContent='Enter your code'; $('ls').textContent=''; }
+  }
+  function open(){ $('lock').style.display='none'; $('appwrap').style.display='block'; buf=''; try{ window.scrollTo(0,0); }catch(e){} }
+  function bad(msg){
+    $('ld').classList.add('bad'); $('ls').textContent=msg;
+    setTimeout(function(){ $('ld').classList.remove('bad'); buf=''; dots(); busy=false; },450);
+  }
+  function waitLeft(){ var f=rd(FAIL)||{n:0,until:0}; return Math.max(0,Math.ceil((f.until-Date.now())/1000)); }
+  async function done(){
+    busy=true;
+    if(mode==='setup'){ first=buf; mode='confirm'; busy=false; show(); return; }
+    if(mode==='confirm'){
+      if(buf!==first){ mode='setup'; first=''; busy=false; show(); $('ls').textContent='The two codes did not match. Try again.'; return; }
+      var salt=String(Math.random()).slice(2)+Date.now();
+      wr(KEY,{salt:salt,hash:await hashPin(buf,salt)}); wr(FAIL,{n:0,until:0});
+      busy=false; open(); return;
+    }
+    var w=waitLeft();
+    if(w>0){ bad('Too many wrong codes. Wait '+w+' seconds.'); return; }
+    var st=rd(KEY), ok=st&&(await hashPin(buf,st.salt))===st.hash;
+    if(ok){ wr(FAIL,{n:0,until:0}); busy=false; open(); return; }
+    var f=rd(FAIL)||{n:0,until:0}; f.n++;
+    if(f.n>=5){ f.until=Date.now()+30000*Math.min(f.n-4,10); }
+    wr(FAIL,f);
+    bad(f.n>=5?'Too many wrong codes. Wait '+waitLeft()+' seconds.':'Wrong code. '+(5-f.n)+' tries left before a short lock.');
+  }
+  $('lp').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b||busy) return;
+    var k=b.dataset.k;
+    if(k==='C') buf=''; else if(k==='<') buf=buf.slice(0,-1);
+    else if(buf.length<4) buf+=k;
+    dots();
+    if(buf.length===4) done();
+  });
+  $('chpin').onclick=function(){ mode='setup'; first=''; canCancel=true; show(); };
+  // lock again after the app was in the background for 1 minute
+  var hiddenAt=0;
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ hiddenAt=Date.now(); }
+    else if(hiddenAt && Date.now()-hiddenAt>60000 && rd(KEY) && mode!=='setup' && mode!=='confirm'){ mode='unlock'; show(); }
+  });
+  build();
+  mode=rd(KEY)?'unlock':'setup';
+  show();
 })();
 </script>
 </body>
