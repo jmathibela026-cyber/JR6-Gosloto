@@ -202,7 +202,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
     <p class="muted">Hot balls (leave empty to read them from the Gosloto website)</p>
     <input id="manual" placeholder="e.g. 4,2,1">
     <p class="muted">Results page address</p>
-    <input id="url" value="https://www.lotteryextreme.com/russia/gosloto_5x36-results">
+    <input id="url" value="https://gosloto.app/results/5x36">
     <p class="muted">Gosloto Hot &amp; Cold page address</p>
     <input id="hoturl" value="https://goslotto.co.za/hot-cold/gosloto-5-36/">
     <p class="muted">If loading fails, open the results page, copy all the text and paste it here:</p>
@@ -242,27 +242,32 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
       .replace(/&amp;/g, '&');
   }
 
-  // Finds blocks like:  06.12.2026 Sunday 05:45 (171167)  then 6 numbers
-  // (5 main balls + 1 extra value). Only the 5 main balls are used.
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  function p2(x) { return ('0' + x).slice(-2); }
+
+  // Two page layouts are understood:
+  //  A) lotteryextreme.com:  "06.12.2026 Sunday 05:45 (171167)" + 6 numbers
+  //  B) gosloto.app:         "Dec 06, 2026 | 11:30 | Result #171004" + 6 numbers (5 balls + 1 extra)
+  // Only the 5 main balls are used. Draws from other games on the same page are dropped.
   function parseDraws(raw) {
-    var text = htmlToText(raw);
-    var re = /(\d{2})\.(\d{2})\.(\d{4})\D{0,40}?(\d{1,2}):(\d{2})\D{0,25}?\((\d+)\)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\d)/g;
-    var m, seen = {}, out = [];
-    while ((m = re.exec(text))) {
-      var id = +m[6];
-      if (seen[id]) continue;
-      seen[id] = 1;
-      var nums = m[7].trim().split(/\s+/).map(Number);
-      var main = nums.slice(0, 5);
-      if (main.some(function (x) { return x < 1 || x > POOL; })) continue;
-      out.push({
-        id: id,
-        date: m[3] + '-' + m[2] + '-' + m[1],
-        time: ('0' + m[4]).slice(-2) + ':' + m[5],
-        balls: main,
-        extra: nums[5]
-      });
+    var text = htmlToText(raw), found = [], m;
+    var reA = /(\d{2})\.(\d{2})\.(\d{4})\D{0,40}?(\d{1,2}):(\d{2})\D{0,25}?\((\d+)\)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\d)/g;
+    while ((m = reA.exec(text))) found.push({ y: m[3], mo: m[2], d: m[1], h: m[4], mi: m[5], id: +m[6], nums: m[7] });
+    var reB = /([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\D{0,12}?(\d{1,2}):(\d{2})\D{0,25}?#\s*(\d+)\s+((?:\d{1,2}\s+){5}\d{1,2})(?!\s*\d)/g;
+    while ((m = reB.exec(text))) {
+      var mo = MONTHS[m[1].toLowerCase()];
+      if (mo) found.push({ y: m[3], mo: p2(mo), d: p2(m[2]), h: m[4], mi: m[5], id: +m[6], nums: m[7] });
     }
+    var seen = {}, out = [], maxId = 0;
+    found.forEach(function (f) { if (f.id > maxId) maxId = f.id; });
+    found.forEach(function (f) {
+      if (seen[f.id] || f.id < maxId - 20000) return;
+      seen[f.id] = 1;
+      var nums = f.nums.trim().split(/\s+/).map(Number), main = nums.slice(0, 5);
+      var uniq = {}; main.forEach(function (x) { uniq[x] = 1; });
+      if (Object.keys(uniq).length < 5 || main.some(function (x) { return x < 1 || x > POOL; })) return;
+      out.push({ id: f.id, date: f.y + '-' + f.mo + '-' + f.d, time: p2(f.h) + ':' + f.mi, balls: main, extra: nums[5] });
+    });
     out.sort(function (a, b) { return b.id - a.id; });
     return out;
   }
@@ -341,6 +346,7 @@ details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
   var $=function(id){return document.getElementById(id)};
   var SAVE=['url','hoturl','start','end','manual','email','nmode','auto','offset'];
   SAVE.forEach(function(id){ try{ var v=localStorage.getItem('jr6_'+id); if(v!==null) $(id).value=v; }catch(e){} });
+  if(/lotteryextreme/.test($('url').value)){ $('url').value='https://gosloto.app/results/5x36'; }
 
   function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
   function pct(x){ return x<0.01?'<0.01%':x.toFixed(x<1?3:2)+'%'; }
