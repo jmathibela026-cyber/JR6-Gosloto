@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E3FAE">
+<title>JR6 Gosloto</title>
+<style>
+:root{
+  --cream:#FFF8E8; --cream2:#F5EAD0; --cream3:#EADBB8;
+  --blue:#2149C9; --blue-d:#14297A; --blue-l:#6F8DF0; --ink:#0E1B4D;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--cream);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 40px;
+  background:radial-gradient(circle at 15% 0%,#fff 0,var(--cream) 45%,var(--cream2) 100%)}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+
+/* header */
+header{text-align:center;padding:18px 0 6px;perspective:700px}
+h1{margin:0;font-size:34px;letter-spacing:1px;color:var(--blue);
+  text-shadow:1px 1px 0 #fff,2px 2px 0 var(--blue-l),3px 3px 0 var(--blue-d),5px 7px 10px rgba(20,41,122,.35);
+  transform:rotateX(14deg);display:inline-block}
+h1 span{color:var(--ink)}
+.sub{margin:8px 0 0;font-size:13px;color:#4a5a99}
+
+/* 3D buttons + cards */
+.btn{display:block;width:100%;border:0;border-radius:18px;padding:16px;font-size:18px;font-weight:800;color:#fff;
+  background:linear-gradient(180deg,var(--blue-l),var(--blue));box-shadow:0 7px 0 var(--blue-d),0 14px 22px rgba(20,41,122,.35);
+  transition:transform .08s,box-shadow .08s;margin:18px 0 10px}
+.btn:active{transform:translateY(6px);box-shadow:0 1px 0 var(--blue-d),0 4px 8px rgba(20,41,122,.3)}
+.btn.small{font-size:14px;padding:10px;margin:8px 0;background:linear-gradient(180deg,#fff,var(--cream2));color:var(--blue);
+  box-shadow:0 5px 0 var(--cream3),0 8px 14px rgba(0,0,0,.12)}
+.card{background:linear-gradient(145deg,#fff,var(--cream2));border-radius:20px;padding:16px;margin:14px 0;
+  box-shadow:0 8px 0 var(--cream3),0 18px 28px rgba(20,41,122,.18);border:1px solid #fff;
+  transform-style:preserve-3d;transition:transform .15s}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--blue)}
+.muted{color:#5b6aa6;font-size:12.5px;line-height:1.45}
+.warn{background:#fff3cd;border-left:5px solid #e0a800;padding:8px 10px;border-radius:8px;font-size:12.5px;margin:10px 0}
+.err{background:#ffe3e3;border-left:5px solid #c0392b}
+
+/* spheres */
+.ball{width:46px;height:46px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-weight:800;font-size:17px;
+  background:radial-gradient(circle at 30% 28%,#9db3ff 0,var(--blue) 55%,var(--blue-d) 100%);
+  box-shadow:inset -4px -6px 10px rgba(0,0,0,.35),0 6px 10px rgba(20,41,122,.35)}
+.ball.cream{background:radial-gradient(circle at 30% 28%,#fff 0,var(--cream2) 60%,var(--cream3) 100%);color:var(--blue);
+  box-shadow:inset -3px -5px 8px rgba(0,0,0,.15),0 5px 8px rgba(20,41,122,.25)}
+.ball.big{width:74px;height:74px;font-size:30px}
+
+/* loader */
+#loader{display:none;text-align:center;padding:26px 0}
+.scene{width:90px;height:90px;margin:20px auto 34px;perspective:500px}
+.cube{width:90px;height:90px;position:relative;transform-style:preserve-3d;animation:spin 2.2s linear infinite}
+.cube div{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:900;color:#fff;
+  background:linear-gradient(145deg,var(--blue-l),var(--blue-d));border:2px solid var(--cream);border-radius:10px;opacity:.93}
+.cube .f{transform:translateZ(45px)}.cube .b{transform:rotateY(180deg) translateZ(45px)}
+.cube .r{transform:rotateY(90deg) translateZ(45px)}.cube .l{transform:rotateY(-90deg) translateZ(45px)}
+.cube .t{transform:rotateX(90deg) translateZ(45px)}.cube .u{transform:rotateX(-90deg) translateZ(45px)}
+@keyframes spin{from{transform:rotateX(-20deg) rotateY(0)}to{transform:rotateX(340deg) rotateY(360deg)}}
+.orbit{position:relative;height:0}
+.bar{height:10px;border-radius:8px;background:var(--cream3);overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.2);margin:8px 14px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue-l),var(--blue));transition:width .35s}
+#step{font-weight:700;color:var(--blue);min-height:22px}
+
+/* results */
+#results{display:none}
+.reveal{opacity:0;transform:perspective(600px) rotateX(-35deg) translateY(20px);animation:rev .6s forwards}
+@keyframes rev{to{opacity:1;transform:none}}
+.hot{display:flex;gap:10px;justify-content:space-between}
+.hotc{flex:1;text-align:center;padding:12px 4px;border-radius:16px;background:#fff;box-shadow:0 5px 0 var(--cream3),0 10px 16px rgba(20,41,122,.15)}
+.hotc b{display:block;font-size:12px;color:#4a5a99;margin-top:8px;font-weight:600}
+.hotc strong{color:var(--blue);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.cell{text-align:center;font-size:11px;color:#4a5a99}
+.cell .ball{width:38px;height:38px;font-size:14px}
+.cell u{display:block;text-decoration:none;margin-top:3px}
+.cell em{display:block;height:5px;border-radius:4px;background:var(--cream3);margin:3px 4px 0;overflow:hidden}
+.cell em i{display:block;height:100%;background:var(--blue)}
+.draw{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px dashed var(--cream3)}
+.draw time{width:46px;font-size:12px;color:#4a5a99;font-weight:700}
+.draw .ball{width:32px;height:32px;font-size:13px}
+.draw .ball.cream{width:26px;height:26px;font-size:11px;margin-left:auto}
+.list{max-height:340px;overflow:auto}
+textarea,input{width:100%;border:1px solid var(--cream3);border-radius:10px;padding:8px;font-size:13px;background:#fff;color:var(--ink)}
+textarea{height:90px}
+details summary{color:var(--blue);font-weight:700;cursor:pointer;margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>JR6 <span>Gosloto</span></h1>
+    <p class="sub">5/36 &bull; today's count &bull; 00:00 to now</p>
+  </header>
+
+  <button class="btn" id="go">&#9889; CALCULATE</button>
+
+  <div id="loader" class="card">
+    <div class="scene"><div class="cube">
+      <div class="f">5</div><div class="b">36</div><div class="r">J</div><div class="l">R</div><div class="t">6</div><div class="u">&#10022;</div>
+    </div></div>
+    <div id="step">Starting...</div>
+    <div class="bar"><i id="prog"></i></div>
+  </div>
+
+  <div id="msg"></div>
+
+  <div id="results">
+    <div class="card reveal" style="animation-delay:.05s">
+      <h2>&#128293; Top 3 numbers today</h2>
+      <div class="hot" id="hot"></div>
+      <p class="muted" id="formula"></p>
+    </div>
+    <div class="card reveal" style="animation-delay:.2s">
+      <h2>All 36 numbers (times drawn today)</h2>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="card reveal" style="animation-delay:.35s">
+      <h2>&#128202; 5/36 results today</h2>
+      <div class="list" id="draws"></div>
+    </div>
+    <div class="card reveal" style="animation-delay:.5s">
+      <p class="muted"><b>Honest note:</b> every draw is independent, so each number has the same 5/36 (13.89%) chance next draw. These percentages show how unusual today's counts were. They do not predict the next draw.</p>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary>Settings / paste results</summary>
+    <p class="muted">Results page address</p>
+    <input id="url" value="https://www.lotteryextreme.com/russia/gosloto_5x36-results">
+    <p class="muted">If loading fails, open the results page, copy all the text and paste it here:</p>
+    <textarea id="paste" placeholder="Paste results page text..."></textarea>
+    <button class="btn small" id="usepaste">Use pasted results</button>
+  </details>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var DEFAULT_URL=$('url').value;
+  try{ var u=localStorage.getItem('jr6url'); if(u) $('url').value=u; }catch(e){}
+
+  function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+  function pct(x){ return x<0.01?'<0.01%':x.toFixed(x<1?3:2)+'%'; }
+  function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+
+  async function load(){
+    var url=$('url').value.trim()||DEFAULT_URL;
+    try{ localStorage.setItem('jr6url',url); }catch(e){}
+    var r=await fetch(url,{headers:{'Accept':'text/html'}});
+    if(!r.ok) throw new Error('Website answered '+r.status);
+    return r.text();
+  }
+
+  async function run(getText){
+    $('go').disabled=true; $('results').style.display='none'; $('msg').innerHTML='';
+    $('loader').style.display='block';
+    var steps=['Reading today\'s draws...','Counting every ball...','Setting p = 5/36...','Running binomial formula...','Ranking hot numbers...'];
+    var prog=$('prog'), text=null, err=null;
+    var job=getText().then(function(t){text=t}).catch(function(e){err=e});
+    for(var i=0;i<steps.length;i++){
+      $('step').textContent=steps[i]; prog.style.width=((i+1)/steps.length*100)+'%';
+      await sleep(550);
+    }
+    await job;
+    $('loader').style.display='none'; $('go').disabled=false;
+    if(err){ fail('Could not load results ('+esc(err.message||err)+'). Open Settings below and paste the results text instead.'); return; }
+    var draws=JR6.parseDraws(text);
+    var a=JR6.analyze(draws);
+    if(!a){ fail('No 5/36 draws found in that page. Check the address in Settings, or paste the results text.'); return; }
+    show(a);
+  }
+
+  function fail(m){ $('msg').innerHTML='<div class="warn err">'+m+'</div>'; }
+
+  function countUp(el,to,ms){
+    var t0=performance.now();
+    (function f(t){ var x=Math.min(1,(t-t0)/ms); el.textContent=Math.round(to*x); if(x<1) requestAnimationFrame(f); })(t0);
+  }
+
+  function show(a){
+    var h='';
+    a.hot.forEach(function(r){
+      h+='<div class="hotc tilt"><div class="ball big">'+r.ball+'</div>'+
+        '<b>drawn <strong class="cu" data-to="'+r.k+'">0</strong> / '+r.n+'</b>'+
+        '<b>exact <strong>'+pct(r.exact)+'</strong></b>'+
+        '<b>or more <strong>'+pct(r.atLeast)+'</strong></b></div>';
+    });
+    $('hot').innerHTML=h;
+    var top=a.hot[0];
+    $('formula').innerHTML='Day '+a.day+' &bull; n = '+a.n+' draws &bull; p = 5/36 &bull; average ball appears '+a.expected.toFixed(2)+' times.<br>'+
+      'Ball '+top.ball+': C('+top.n+','+top.k+') &times; (5/36)<sup>'+top.k+'</sup> &times; (31/36)<sup>'+(top.n-top.k)+'</sup> &times; 100 = '+pct(top.exact);
+    if(a.partial){
+      $('formula').innerHTML+='<div class="warn">The page only listed draws from '+a.earliest+' onward, so counts cover that part of today, not the full 00:00 start.</div>';
+    }
+    var maxk=Math.max.apply(null,a.rows.map(function(r){return r.k}))||1, g='';
+    a.rows.forEach(function(r){
+      g+='<div class="cell"><div class="ball'+(r.k===maxk&&r.k>0?'':' cream')+'">'+r.ball+'</div><u>'+r.k+'x</u><em><i style="width:'+(r.k/maxk*100)+'%"></i></em></div>';
+    });
+    $('grid').innerHTML=g;
+    var d='';
+    a.today.forEach(function(x){
+      d+='<div class="draw"><time>'+x.time+'</time>'+x.balls.map(function(b){return '<span class="ball">'+b+'</span>'}).join('')+
+        '<span class="ball cream">'+x.extra+'</span></div>';
+    });
+    $('draws').innerHTML=d;
+    $('results').style.display='block';
+    // restart reveal animations
+    document.querySelectorAll('.reveal').forEach(function(e){e.style.animation='none';void e.offsetWidth;e.style.animation='';});
+    document.querySelectorAll('.cu').forEach(function(e){countUp(e,+e.dataset.to,900)});
+    $('results').scrollIntoView({behavior:'smooth'});
+  }
+
+  // 3D tilt on touch / mouse
+  document.addEventListener('pointermove',function(e){
+    var c=e.target.closest&&e.target.closest('.card,.hotc'); if(!c) return;
+    var b=c.getBoundingClientRect(), x=(e.clientX-b.left)/b.width-.5, y=(e.clientY-b.top)/b.height-.5;
+    c.style.transform='perspective(700px) rotateY('+(x*8)+'deg) rotateX('+(-y*8)+'deg)';
+  });
+  document.addEventListener('pointerup',function(){document.querySelectorAll('.card,.hotc').forEach(function(c){c.style.transform=''})});
+  document.addEventListener('pointerleave',function(){document.querySelectorAll('.card,.hotc').forEach(function(c){c.style.transform=''})});
+
+  $('go').onclick=function(){ run(load); };
+  $('usepaste').onclick=function(){ var t=$('paste').value; run(function(){return Promise.resolve(t)}); };
+})();
+</script>
+</body>
+</html>
